@@ -1,0 +1,18 @@
+# MetaTrader / MetaEditor local artifacts
+*.ex5
+*.ex4
+*.ex5.tmp
+*.log
+*.dat
+*.ini
+# Tester output
+Tester/
+logs/
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# Local screenshots except the directory placeholder
+screenshots/*
+!screenshots/.gitkeep
