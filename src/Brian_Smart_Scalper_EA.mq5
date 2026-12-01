@@ -1,461 +1,772 @@
 //+------------------------------------------------------------------+
-//|                                       Brian_Smart_Scalper_EA.mq5  |
-//|                         Brian Smart Scalper EA                    |
-//|                         Copyright (c) 2026                       |
+//|                                      Brian_Smart_Scalper_EA.mq5   |
+//|                    Rule-based MetaTrader 5 Expert Advisor        |
+//|                                                                  |
+//| This implementation follows the written strategy specification   |
+//| in this repository. No separately verifiable original EA source  |
+//| was supplied with that specification.                            |
 //+------------------------------------------------------------------+
-#property copyright "Copyright (c) 2026 Brian Smart Scalper EA"
-#property version   "1.00"
+#property copyright "Brian Smart Scalper EA"
+#property version   "2.00"
 #property strict
-#property description "Rule-based, risk-first forex scalping Expert Advisor for MetaTrader 5."
-#property description "No martingale, grid trading, averaging, or loss-recovery multiplication."
+#property description "EMA/RSI entries with ATR risk controls for MetaTrader 5."
+#property description "Educational software; test on demo. No profitability is guaranteed."
 
 #include <Trade/Trade.mqh>
 
-//--- General
+//--- Required defaults
 input group "General"
-input string          InpEAName                 = "Brian Smart Scalper EA";
-input ulong           InpMagicNumber            = 26012026;
-input ENUM_TIMEFRAMES InpTimeframe              = PERIOD_M5;
-input bool            InpAllowBuy               = true;
-input bool            InpAllowSell              = true;
-input bool            InpAutoTrading             = true;
-input bool            InpOnePositionPerSymbol   = true;
-input int             InpMaxTradesPerDay        = 10;
+input string          InpSymbol                    = "EURUSDc";
+input ENUM_TIMEFRAMES InpTimeframe                 = PERIOD_M5;
+input ulong           InpMagicNumber               = 23112026;
+input int             InpMaxPositions              = 4;
+input bool            InpAllowBuy                  = true;
+input bool            InpAllowSell                 = true;
 
-//--- Trend and entry model
-input group "Trend and Entry Model"
-input int             InpFastEMAPeriod          = 9;
-input int             InpSlowEMAPeriod          = 21;
-input int             InpRSIPeriod               = 14;
-input double          InpRSIBuyLevel            = 55.0;
-input double          InpRSISellLevel           = 45.0;
-input int             InpATRPeriod              = 14;
-input double          InpMinBodyATRRatio        = 0.20;
-input double          InpMinATRPoints            = 20.0;
+input group "Signal indicators"
+input int             InpFastEMAPeriod             = 20;
+input int             InpSlowEMAPeriod             = 50;
+input int             InpRSIPeriod                 = 14;
+input double          InpBuyRSIMin                 = 52.0;
+input double          InpBuyRSIMax                 = 68.0;
+input double          InpSellRSIMin                = 32.0;
+input double          InpSellRSIMax                = 48.0;
+input int             InpATRPeriod                 = 14;
 
-//--- Stops and position sizing
-input group "Stops and Position Sizing"
-input bool            InpUseATRStops            = true;
-input double          InpStopLossPoints         = 150.0;
-input double          InpTakeProfitPoints       = 250.0;
-input double          InpATRStopMultiplier       = 1.50;
-input double          InpATRTargetMultiplier     = 2.00;
-input bool            InpUseRiskBasedLots        = true;
-input double          InpRiskPercent             = 0.50;
-input double          InpFixedLot                = 0.01;
-input double          InpMaxLot                 = 2.00;
+input group "Risk and exits"
+input double          InpRiskPercent               = 0.50;
+input double          InpDailyLossLimitPercent      = 3.0;
+input double          InpStopLossATRMultiplier      = 1.5;
+input double          InpTakeProfitRiskReward       = 2.0;
+input double          InpBreakEvenAtR               = 1.0;
+input double          InpBreakEvenOffsetPoints      = 2.0;
+input double          InpTrailingStartAtR           = 1.5;
+input double          InpTrailingATRMultiplier      = 1.0;
 
-//--- Account protections
-input group "Account Protections"
-input double          InpDailyProfitLimit        = 100.0;
-input double          InpDailyLossLimit          = 100.0;
-input double          InpMaxDrawdownPercent      = 10.0;
-input bool            InpCloseOnDailyLimit       = false;
+input group "Execution filters"
+input double          InpMaxSpreadPoints            = 25.0;
+input int             InpSlippagePoints             = 15;
+input double          InpFreeMarginReservePercent   = 30.0;
 
-//--- Trade management
-input group "Trade Management"
-input bool            InpUseBreakEven            = true;
-input double          InpBreakEvenTriggerPoints  = 120.0;
-input double          InpBreakEvenPlusPoints     = 10.0;
-input bool            InpUseTrailingStop         = true;
-input double          InpTrailingStartPoints     = 180.0;
-input double          InpTrailingDistancePoints  = 100.0;
-input double          InpTrailingStepPoints      = 20.0;
-
-//--- Filters
-input group "Filters"
-input double          InpMaxSpreadPoints        = 35.0;
-input bool            InpUseSessionFilter        = true;
-input int             InpSessionStartHour       = 7;
-input int             InpSessionEndHour         = 20;
-input bool            InpAvoidFridayLate        = true;
-input int             InpFridayCutoffHour       = 17;
-
-//--- Visuals and diagnostics
 input group "Dashboard"
-input bool            InpShowDashboard           = true;
-input bool            InpPrintDiagnostics        = true;
+input bool            InpShowDashboard              = true;
+input bool            InpPrintDiagnostics           = true;
 
 CTrade   g_trade;
-int      g_fast_ema_handle = INVALID_HANDLE;
-int      g_slow_ema_handle = INVALID_HANDLE;
-int      g_rsi_handle      = INVALID_HANDLE;
-int      g_atr_handle      = INVALID_HANDLE;
-datetime g_last_bar_time   = 0;
-string   g_last_action      = "Initialising";
+int      g_fastEmaHandle = INVALID_HANDLE;
+int      g_slowEmaHandle = INVALID_HANDLE;
+int      g_rsiHandle     = INVALID_HANDLE;
+int      g_atrHandle     = INVALID_HANDLE;
+datetime g_lastBarTime  = 0;
+string   g_lastAction   = "Initializing";
+
+void CloseMyPositions();
+string RiskGlobalVariableName(const long positionIdentifier);
 
 //+------------------------------------------------------------------+
-//| Utility helpers                                                  |
+//| General utilities                                                |
 //+------------------------------------------------------------------+
+void LogMessage(const string message)
+{
+   if(InpPrintDiagnostics)
+      Print("Brian Smart Scalper EA: ", message);
+}
+
+bool ReadBufferValue(const int handle, const int shift, double &value)
+{
+   if(handle == INVALID_HANDLE || BarsCalculated(handle) <= shift)
+      return false;
+   double values[1];
+   if(CopyBuffer(handle, 0, shift, 1, values) != 1)
+      return false;
+   value = values[0];
+   return (value != EMPTY_VALUE);
+}
+
 int VolumeDigits()
 {
-   double step = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
+   double step = SymbolInfoDouble(InpSymbol, SYMBOL_VOLUME_STEP);
    int digits = 0;
-   while(step < 1.0 && digits < 8) { step *= 10.0; digits++; }
+   while(step > 0.0 && step < 1.0 && digits < 8)
+   {
+      step *= 10.0;
+      digits++;
+   }
    return digits;
 }
 
-double NormalizeVolume(const double requested)
+double NormalizePriceToTick(const double price, const bool roundUp)
 {
-   double min_lot = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
-   double max_lot = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
-   double step    = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
-   double cap     = MathMin(max_lot, InpMaxLot);
-   if(step <= 0.0) return 0.0;
-   double volume = MathMax(min_lot, MathMin(cap, requested));
-   volume = MathFloor(volume / step) * step;
-   if(volume < min_lot) volume = min_lot;
-   return NormalizeDouble(volume, VolumeDigits());
+   double tickSize = SymbolInfoDouble(InpSymbol, SYMBOL_TRADE_TICK_SIZE);
+   int digits = (int)SymbolInfoInteger(InpSymbol, SYMBOL_DIGITS);
+   if(tickSize <= 0.0)
+      return NormalizeDouble(price, digits);
+   double units = price / tickSize;
+   double rounded = roundUp ? MathCeil(units - 1.0e-10) : MathFloor(units + 1.0e-10);
+   return NormalizeDouble(rounded * tickSize, digits);
 }
 
 double CurrentSpreadPoints()
 {
    MqlTick tick;
-   if(!SymbolInfoTick(_Symbol, tick)) return 999999.0;
-   return (tick.ask - tick.bid) / _Point;
+   double point = SymbolInfoDouble(InpSymbol, SYMBOL_POINT);
+   if(point <= 0.0 || !SymbolInfoTick(InpSymbol, tick))
+      return 1.0e9;
+   return (tick.ask - tick.bid) / point;
 }
 
 bool IsNewBar()
 {
-   datetime current = iTime(_Symbol, InpTimeframe, 0);
-   if(current <= 0 || current == g_last_bar_time) return false;
-   g_last_bar_time = current;
+   datetime barTime = iTime(InpSymbol, InpTimeframe, 0);
+   if(barTime <= 0 || barTime == g_lastBarTime)
+      return false;
+   g_lastBarTime = barTime;
    return true;
 }
 
-bool CopyIndicatorValue(const int handle, const int shift, double &value)
-{
-   double buffer[1];
-   ArraySetAsSeries(buffer, true);
-   if(CopyBuffer(handle, 0, shift, 1, buffer) != 1) return false;
-   value = buffer[0];
-   return true;
-}
-
-bool IsWithinSession()
-{
-   if(!InpUseSessionFilter) return true;
-   MqlDateTime now;
-   TimeToStruct(TimeCurrent(), now);
-   if(now.day_of_week == 0 || now.day_of_week == 6) return false;
-   if(InpAvoidFridayLate && now.day_of_week == 5 && now.hour >= InpFridayCutoffHour) return false;
-   if(InpSessionStartHour == InpSessionEndHour) return true;
-   if(InpSessionStartHour < InpSessionEndHour)
-      return (now.hour >= InpSessionStartHour && now.hour < InpSessionEndHour);
-   return (now.hour >= InpSessionStartHour || now.hour < InpSessionEndHour);
-}
-
-datetime StartOfDay()
+//+------------------------------------------------------------------+
+//| History and daily-loss accounting                                |
+//+------------------------------------------------------------------+
+datetime StartOfServerDay()
 {
    MqlDateTime now;
    TimeToStruct(TimeCurrent(), now);
-   now.hour = 0; now.min = 0; now.sec = 0;
+   now.hour = 0;
+   now.min = 0;
+   now.sec = 0;
    return StructToTime(now);
 }
 
-double DailyClosedProfit()
+double DealNetValue(const ulong dealTicket)
 {
-   if(!HistorySelect(StartOfDay(), TimeCurrent())) return 0.0;
+   return HistoryDealGetDouble(dealTicket, DEAL_PROFIT)
+        + HistoryDealGetDouble(dealTicket, DEAL_SWAP)
+        + HistoryDealGetDouble(dealTicket, DEAL_COMMISSION)
+        + HistoryDealGetDouble(dealTicket, DEAL_FEE);
+}
+
+double TodayAccountRealizedPnl()
+{
+   datetime from = StartOfServerDay();
+   datetime to = TimeCurrent();
+   if(!HistorySelect(from, to))
+      return 0.0;
    double total = 0.0;
-   int deals = HistoryDealsTotal();
-   for(int i = 0; i < deals; i++)
+   for(int i = 0; i < HistoryDealsTotal(); i++)
    {
       ulong ticket = HistoryDealGetTicket(i);
-      if(ticket == 0) continue;
-      if(HistoryDealGetString(ticket, DEAL_SYMBOL) != _Symbol) continue;
-      if((ulong)HistoryDealGetInteger(ticket, DEAL_MAGIC) != InpMagicNumber) continue;
-      long type = HistoryDealGetInteger(ticket, DEAL_ENTRY);
-      if(type == DEAL_ENTRY_OUT || type == DEAL_ENTRY_OUT_BY)
-      {
-         total += HistoryDealGetDouble(ticket, DEAL_PROFIT);
-         total += HistoryDealGetDouble(ticket, DEAL_SWAP);
-         total += HistoryDealGetDouble(ticket, DEAL_COMMISSION);
-      }
+      if(ticket != 0)
+         total += DealNetValue(ticket);
    }
    return total;
 }
 
-double FloatingProfit()
+double TodayMyRealizedPnl()
+{
+   datetime from = StartOfServerDay();
+   datetime to = TimeCurrent();
+   if(!HistorySelect(from, to))
+      return 0.0;
+   double total = 0.0;
+   for(int i = 0; i < HistoryDealsTotal(); i++)
+   {
+      ulong ticket = HistoryDealGetTicket(i);
+      if(ticket == 0)
+         continue;
+      if(HistoryDealGetString(ticket, DEAL_SYMBOL) != InpSymbol)
+         continue;
+      if((ulong)HistoryDealGetInteger(ticket, DEAL_MAGIC) != InpMagicNumber)
+         continue;
+      // Sum all deals so entry commissions/fees are not omitted.
+      total += DealNetValue(ticket);
+   }
+   return total;
+}
+
+double MyFloatingPnl()
 {
    double total = 0.0;
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
       ulong ticket = PositionGetTicket(i);
-      if(ticket == 0) continue;
-      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
-      if((ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber) continue;
+      if(ticket == 0)
+         continue;
+      if(PositionGetString(POSITION_SYMBOL) != InpSymbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber)
+         continue;
       total += PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
    }
    return total;
 }
 
-int PositionsForSymbol()
+int CountMyPositions()
 {
    int count = 0;
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
       ulong ticket = PositionGetTicket(i);
-      if(ticket == 0) continue;
-      if(PositionGetString(POSITION_SYMBOL) == _Symbol &&
-         (ulong)PositionGetInteger(POSITION_MAGIC) == InpMagicNumber) count++;
-   }
-   return count;
-}
-
-int TradesToday()
-{
-   if(!HistorySelect(StartOfDay(), TimeCurrent())) return 0;
-   int count = 0;
-   for(int i = 0; i < HistoryDealsTotal(); i++)
-   {
-      ulong ticket = HistoryDealGetTicket(i);
-      if(ticket == 0) continue;
-      if(HistoryDealGetString(ticket, DEAL_SYMBOL) != _Symbol) continue;
-      if((ulong)HistoryDealGetInteger(ticket, DEAL_MAGIC) != InpMagicNumber) continue;
-      if(HistoryDealGetInteger(ticket, DEAL_ENTRY) == DEAL_ENTRY_IN)
+      if(ticket == 0)
+         continue;
+      if(PositionGetString(POSITION_SYMBOL) == InpSymbol &&
+         (ulong)PositionGetInteger(POSITION_MAGIC) == InpMagicNumber)
          count++;
    }
    return count;
 }
 
-bool DailyLimitsAllowTrading()
+bool DailyLossLimitReached()
 {
-   double pnl = DailyClosedProfit() + FloatingProfit();
-   if(InpDailyProfitLimit > 0.0 && pnl >= InpDailyProfitLimit) return false;
-   if(InpDailyLossLimit > 0.0 && pnl <= -InpDailyLossLimit) return false;
+   if(InpDailyLossLimitPercent <= 0.0)
+      return false;
+
    double balance = AccountInfoDouble(ACCOUNT_BALANCE);
-   double equity  = AccountInfoDouble(ACCOUNT_EQUITY);
-   if(InpMaxDrawdownPercent > 0.0 && balance > 0.0)
-   {
-      double drawdown = (balance - equity) / balance * 100.0;
-      if(drawdown >= InpMaxDrawdownPercent) return false;
-   }
-   if(InpMaxTradesPerDay > 0 && TradesToday() >= InpMaxTradesPerDay) return false;
+   double dayStartBalance = balance - TodayAccountRealizedPnl();
+   if(dayStartBalance <= 0.0)
+      dayStartBalance = balance;
+   if(dayStartBalance <= 0.0)
+      return false;
+
+   double myTodayPnl = TodayMyRealizedPnl() + MyFloatingPnl();
+   double lossLimitCash = dayStartBalance * InpDailyLossLimitPercent / 100.0;
+   if(myTodayPnl > -lossLimitCash)
+      return false;
+
+   g_lastAction = "Daily loss limit reached";
+   CloseMyPositions();
    return true;
 }
 
-void CloseManagedPositions(const string reason)
+void CloseMyPositions()
 {
-   if(!InpCloseOnDailyLimit) return;
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
       ulong ticket = PositionGetTicket(i);
-      if(ticket == 0) continue;
-      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
-      if((ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber) continue;
-      if(g_trade.PositionClose(ticket)) g_last_action = "Closed: " + reason;
+      if(ticket == 0)
+         continue;
+      if(PositionGetString(POSITION_SYMBOL) != InpSymbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber)
+         continue;
+
+      bool requestSent = g_trade.PositionClose(ticket);
+      uint retcode = g_trade.ResultRetcode();
+      if(!requestSent || (retcode != TRADE_RETCODE_DONE &&
+                          retcode != TRADE_RETCODE_DONE_PARTIAL &&
+                          retcode != TRADE_RETCODE_PLACED))
+      {
+         LogMessage(StringFormat("Could not close EA position %I64u: %s (retcode %u)",
+                                  ticket, g_trade.ResultRetcodeDescription(), retcode));
+      }
+      else
+      {
+         LogMessage(StringFormat("Close request accepted for EA position %I64u (retcode %u)",
+                                  ticket, retcode));
+      }
    }
 }
 
 //+------------------------------------------------------------------+
-//| Signal and sizing                                                |
+//| Entry signals                                                    |
 //+------------------------------------------------------------------+
-int TrendDirection()
+int GetEntrySignal(double &atrValue)
 {
-   double fast1, slow1;
-   if(!CopyIndicatorValue(g_fast_ema_handle, 1, fast1) ||
-      !CopyIndicatorValue(g_slow_ema_handle, 1, slow1)) return 0;
-   if(fast1 > slow1) return 1;
-   if(fast1 < slow1) return -1;
+   double fastEma, slowEma, rsi;
+   if(!ReadBufferValue(g_fastEmaHandle, 1, fastEma) ||
+      !ReadBufferValue(g_slowEmaHandle, 1, slowEma) ||
+      !ReadBufferValue(g_rsiHandle, 1, rsi) ||
+      !ReadBufferValue(g_atrHandle, 1, atrValue))
+      return 0;
+
+   double closedPrice = iClose(InpSymbol, InpTimeframe, 1);
+   if(closedPrice <= 0.0 || atrValue <= 0.0)
+      return 0;
+
+   if(fastEma > slowEma && closedPrice > fastEma &&
+      rsi >= InpBuyRSIMin && rsi <= InpBuyRSIMax)
+      return 1;
+
+   if(fastEma < slowEma && closedPrice < fastEma &&
+      rsi >= InpSellRSIMin && rsi <= InpSellRSIMax)
+      return -1;
+
    return 0;
 }
 
-bool EntrySignal(const int direction, double &atr_value)
+//+------------------------------------------------------------------+
+//| Risk, stop, and margin calculations                              |
+//+------------------------------------------------------------------+
+bool BuildInitialStops(const int direction, const double atrValue,
+                       const MqlTick &tick, double &stopLoss,
+                       double &takeProfit, double &entryPrice)
 {
-   double fast1, fast2, slow1, slow2, rsi1;
-   if(!CopyIndicatorValue(g_fast_ema_handle, 1, fast1) ||
-      !CopyIndicatorValue(g_fast_ema_handle, 2, fast2) ||
-      !CopyIndicatorValue(g_slow_ema_handle, 1, slow1) ||
-      !CopyIndicatorValue(g_slow_ema_handle, 2, slow2) ||
-      !CopyIndicatorValue(g_rsi_handle, 1, rsi1) ||
-      !CopyIndicatorValue(g_atr_handle, 1, atr_value)) return false;
+   double point = SymbolInfoDouble(InpSymbol, SYMBOL_POINT);
+   if(point <= 0.0 || atrValue <= 0.0)
+      return false;
 
-   MqlRates candles[3];
-   ArraySetAsSeries(candles, true);
-   if(CopyRates(_Symbol, InpTimeframe, 1, 3, candles) < 3) return false;
-   double body = MathAbs(candles[0].close - candles[0].open);
-   bool bullish_candle = candles[0].close > candles[0].open && candles[0].close > candles[1].close;
-   bool bearish_candle = candles[0].close < candles[0].open && candles[0].close < candles[1].close;
-   bool momentum_ok = body >= atr_value * InpMinBodyATRRatio;
-   if(atr_value / _Point < InpMinATRPoints || !momentum_ok) return false;
+   int stopsLevel = (int)SymbolInfoInteger(InpSymbol, SYMBOL_TRADE_STOPS_LEVEL);
+   double minimumDistance = (MathMax(stopsLevel, 0) + 2.0) * point;
+   double stopDistance = MathMax(atrValue * InpStopLossATRMultiplier, minimumDistance);
+   entryPrice = (direction > 0) ? tick.ask : tick.bid;
 
    if(direction > 0)
-      return fast1 > slow1 && fast1 >= fast2 && rsi1 >= InpRSIBuyLevel && bullish_candle;
-   if(direction < 0)
-      return fast1 < slow1 && fast1 <= fast2 && rsi1 <= InpRSISellLevel && bearish_candle;
-   return false;
+   {
+      stopLoss = NormalizePriceToTick(MathMin(entryPrice - stopDistance,
+                                               tick.bid - minimumDistance), false);
+      double actualRisk = entryPrice - stopLoss;
+      double target = entryPrice + actualRisk * InpTakeProfitRiskReward;
+      double tickSize = SymbolInfoDouble(InpSymbol, SYMBOL_TRADE_TICK_SIZE);
+      target = MathMax(target, MathMax(tick.bid + minimumDistance, tick.ask + tickSize));
+      takeProfit = NormalizePriceToTick(target, true);
+      return (stopLoss < tick.bid && takeProfit > tick.ask);
+   }
+
+   stopLoss = NormalizePriceToTick(MathMax(entryPrice + stopDistance,
+                                           tick.ask + minimumDistance), true);
+   double actualRisk = stopLoss - entryPrice;
+   double target = entryPrice - actualRisk * InpTakeProfitRiskReward;
+   double tickSize = SymbolInfoDouble(InpSymbol, SYMBOL_TRADE_TICK_SIZE);
+   target = MathMin(target, MathMin(tick.ask - minimumDistance, tick.bid - tickSize));
+   takeProfit = NormalizePriceToTick(target, false);
+   return (stopLoss > tick.ask && takeProfit < tick.bid);
 }
 
-double CalculateLotSize(const double stop_points)
+double CalculateRiskVolume(const ENUM_ORDER_TYPE orderType,
+                           const double entryPrice, const double stopLoss)
 {
-   if(!InpUseRiskBasedLots) return NormalizeVolume(InpFixedLot);
-   double balance   = AccountInfoDouble(ACCOUNT_BALANCE);
-   double risk_cash = balance * InpRiskPercent / 100.0;
-   double tick_size = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
-   double tick_value= SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE);
-   if(risk_cash <= 0.0 || stop_points <= 0.0 || tick_size <= 0.0 || tick_value <= 0.0)
-      return NormalizeVolume(InpFixedLot);
-   double price_distance = stop_points * _Point;
-   double loss_per_lot = price_distance / tick_size * tick_value;
-   if(loss_per_lot <= 0.0) return NormalizeVolume(InpFixedLot);
-   return NormalizeVolume(risk_cash / loss_per_lot);
+   double equity = AccountInfoDouble(ACCOUNT_EQUITY);
+   double riskBudget = equity * InpRiskPercent / 100.0;
+   if(equity <= 0.0 || riskBudget <= 0.0)
+      return 0.0;
+
+   double oneLotPnl = 0.0;
+   if(!OrderCalcProfit(orderType, InpSymbol, 1.0, entryPrice, stopLoss, oneLotPnl))
+   {
+      LogMessage(StringFormat("OrderCalcProfit failed for risk sizing (error %d)", GetLastError()));
+      return 0.0;
+   }
+   double lossPerLot = MathAbs(oneLotPnl);
+   if(lossPerLot <= 0.0 || oneLotPnl >= 0.0)
+      return 0.0;
+
+   double minVolume = SymbolInfoDouble(InpSymbol, SYMBOL_VOLUME_MIN);
+   double maxVolume = SymbolInfoDouble(InpSymbol, SYMBOL_VOLUME_MAX);
+   double step = SymbolInfoDouble(InpSymbol, SYMBOL_VOLUME_STEP);
+   if(minVolume <= 0.0 || maxVolume < minVolume || step <= 0.0)
+      return 0.0;
+
+   double rawVolume = MathMin(riskBudget / lossPerLot, maxVolume);
+   // Floor to a broker-valid step. Never force minimum volume if it exceeds risk.
+   double volume = MathFloor((rawVolume + 1.0e-12) / step) * step;
+   volume = NormalizeDouble(volume, VolumeDigits());
+   if(volume < minVolume || volume > maxVolume)
+      return 0.0;
+
+   double finalPnl = 0.0;
+   if(!OrderCalcProfit(orderType, InpSymbol, volume, entryPrice, stopLoss, finalPnl))
+      return 0.0;
+   if(MathAbs(finalPnl) > riskBudget + MathMax(0.01, riskBudget * 1.0e-8))
+      return 0.0;
+
+   return volume;
 }
 
-bool BuildStops(const int direction, const double atr, double &sl, double &tp)
+bool HasSufficientMargin(const ENUM_ORDER_TYPE orderType, const double volume,
+                         const double entryPrice)
 {
-   MqlTick tick;
-   if(!SymbolInfoTick(_Symbol, tick)) return false;
-   double sl_points = InpStopLossPoints;
-   double tp_points = InpTakeProfitPoints;
-   if(InpUseATRStops)
+   double requiredMargin = 0.0;
+   if(!OrderCalcMargin(orderType, InpSymbol, volume, entryPrice, requiredMargin) ||
+      requiredMargin <= 0.0)
    {
-      sl_points = atr / _Point * InpATRStopMultiplier;
-      tp_points = atr / _Point * InpATRTargetMultiplier;
+      LogMessage(StringFormat("OrderCalcMargin failed (error %d)", GetLastError()));
+      return false;
    }
-   int stops_level = (int)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
-   double minimum = MathMax((double)stops_level + 2.0, 1.0);
-   sl_points = MathMax(sl_points, minimum);
-   tp_points = MathMax(tp_points, minimum);
-   if(direction > 0)
-   {
-      sl = NormalizeDouble(tick.ask - sl_points * _Point, _Digits);
-      tp = NormalizeDouble(tick.ask + tp_points * _Point, _Digits);
-   }
-   else
-   {
-      sl = NormalizeDouble(tick.bid + sl_points * _Point, _Digits);
-      tp = NormalizeDouble(tick.bid - tp_points * _Point, _Digits);
-   }
+   double freeMarginAfter = AccountInfoDouble(ACCOUNT_MARGIN_FREE) - requiredMargin;
+   double reserve = AccountInfoDouble(ACCOUNT_EQUITY) * InpFreeMarginReservePercent / 100.0;
+   return (freeMarginAfter >= reserve);
+}
+
+bool TradingPermissionsAllow(const int direction)
+{
+   if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ||
+      !MQLInfoInteger(MQL_TRADE_ALLOWED) ||
+      !AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ||
+      !AccountInfoInteger(ACCOUNT_TRADE_EXPERT))
+      return false;
+
+   long mode = SymbolInfoInteger(InpSymbol, SYMBOL_TRADE_MODE);
+   if(mode == SYMBOL_TRADE_MODE_DISABLED || mode == SYMBOL_TRADE_MODE_CLOSEONLY)
+      return false;
+   if(direction > 0 && mode == SYMBOL_TRADE_MODE_SHORTONLY)
+      return false;
+   if(direction < 0 && mode == SYMBOL_TRADE_MODE_LONGONLY)
+      return false;
    return true;
 }
 
-//+------------------------------------------------------------------+
-//| Position management                                               |
-//+------------------------------------------------------------------+
-void ManagePositions()
+bool HasAnyPositionOnSymbol()
 {
-   MqlTick tick;
-   if(!SymbolInfoTick(_Symbol, tick)) return;
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
       ulong ticket = PositionGetTicket(i);
-      if(ticket == 0 || PositionGetString(POSITION_SYMBOL) != _Symbol ||
-         (ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber) continue;
-      long type = PositionGetInteger(POSITION_TYPE);
+      if(ticket != 0 && PositionGetString(POSITION_SYMBOL) == InpSymbol)
+         return true;
+   }
+   return false;
+}
+
+//+------------------------------------------------------------------+
+//| Order execution                                                  |
+//+------------------------------------------------------------------+
+void OpenTrade()
+{
+   if(DailyLossLimitReached())
+      return;
+
+   if(CurrentSpreadPoints() > InpMaxSpreadPoints)
+      return;
+
+   double atrValue = 0.0;
+   int direction = GetEntrySignal(atrValue);
+   if(direction == 0 || (direction > 0 && !InpAllowBuy) ||
+      (direction < 0 && !InpAllowSell))
+      return;
+
+   if(!TradingPermissionsAllow(direction))
+      return;
+
+   long marginMode = AccountInfoInteger(ACCOUNT_MARGIN_MODE);
+   bool isHedging = (marginMode == ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
+   if(CountMyPositions() >= InpMaxPositions)
+      return;
+
+   // Netting accounts merge same-symbol orders into one position and cannot
+   // safely isolate another owner's exposure. Only trade a flat symbol there.
+   if(!isHedging && HasAnyPositionOnSymbol())
+      return;
+
+   MqlTick tick;
+   if(!SymbolInfoTick(InpSymbol, tick))
+      return;
+
+   double stopLoss, takeProfit, entryPrice;
+   if(!BuildInitialStops(direction, atrValue, tick, stopLoss, takeProfit, entryPrice))
+      return;
+
+   ENUM_ORDER_TYPE orderType = (direction > 0) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
+   double volume = CalculateRiskVolume(orderType, entryPrice, stopLoss);
+   if(volume <= 0.0)
+   {
+      LogMessage("Trade skipped: safe risk-based volume is below broker minimum or unavailable.");
+      return;
+   }
+   if(!HasSufficientMargin(orderType, volume, entryPrice))
+   {
+      LogMessage("Trade skipped: free-margin reserve would be breached.");
+      return;
+   }
+
+   g_trade.SetExpertMagicNumber(InpMagicNumber);
+   g_trade.SetDeviationInPoints((ulong)InpSlippagePoints);
+   if(!g_trade.SetTypeFillingBySymbol(InpSymbol))
+   {
+      LogMessage("Trade skipped: could not set broker-supported filling mode.");
+      return;
+   }
+
+   bool sent = false;
+   if(direction > 0)
+      sent = g_trade.Buy(volume, InpSymbol, 0.0, stopLoss, takeProfit, "Brian Smart Scalper EA");
+   else
+      sent = g_trade.Sell(volume, InpSymbol, 0.0, stopLoss, takeProfit, "Brian Smart Scalper EA");
+
+   uint retcode = g_trade.ResultRetcode();
+   if(!sent || (retcode != TRADE_RETCODE_DONE && retcode != TRADE_RETCODE_DONE_PARTIAL &&
+                retcode != TRADE_RETCODE_PLACED))
+   {
+      LogMessage(StringFormat("Order failed: %s (retcode %u)",
+                              g_trade.ResultRetcodeDescription(), retcode));
+      return;
+   }
+
+   g_lastAction = (direction > 0) ? "Buy opened" : "Sell opened";
+   LogMessage(StringFormat("%s request accepted: %.2f lots, SL %.*f, TP %.*f",
+                           direction > 0 ? "Buy" : "Sell", volume,
+                           (int)SymbolInfoInteger(InpSymbol, SYMBOL_DIGITS), stopLoss,
+                           (int)SymbolInfoInteger(InpSymbol, SYMBOL_DIGITS), takeProfit));
+
+   // Save the actual filled entry-to-stop distance for the newly opened position only.
+   long newPositionIdentifier = -1;
+   ulong resultDeal = g_trade.ResultDeal();
+   if(resultDeal > 0 && HistoryDealSelect(resultDeal))
+      newPositionIdentifier = (long)HistoryDealGetInteger(resultDeal, DEAL_POSITION_ID);
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0 || PositionGetString(POSITION_SYMBOL) != InpSymbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber)
+         continue;
+      long identifier = PositionGetInteger(POSITION_IDENTIFIER);
+      if(newPositionIdentifier > 0 && identifier != newPositionIdentifier)
+         continue;
+      if(newPositionIdentifier <= 0)
+         continue;
       double open = PositionGetDouble(POSITION_PRICE_OPEN);
-      double current_sl = PositionGetDouble(POSITION_SL);
-      double current_tp = PositionGetDouble(POSITION_TP);
-      double profit_points = (type == POSITION_TYPE_BUY) ? (tick.bid - open) / _Point : (open - tick.ask) / _Point;
-      double new_sl = current_sl;
-      bool modify = false;
-      if(InpUseBreakEven && profit_points >= InpBreakEvenTriggerPoints)
+      double actualSL = PositionGetDouble(POSITION_SL);
+      if(identifier > 0 && actualSL > 0.0)
       {
-         double be = (type == POSITION_TYPE_BUY) ? open + InpBreakEvenPlusPoints * _Point : open - InpBreakEvenPlusPoints * _Point;
-         if((type == POSITION_TYPE_BUY && (current_sl == 0.0 || be > current_sl)) ||
-            (type == POSITION_TYPE_SELL && (current_sl == 0.0 || be < current_sl))) { new_sl = be; modify = true; }
-      }
-      if(InpUseTrailingStop && profit_points >= InpTrailingStartPoints)
-      {
-         double trail = (type == POSITION_TYPE_BUY) ? tick.bid - InpTrailingDistancePoints * _Point : tick.ask + InpTrailingDistancePoints * _Point;
-         if((type == POSITION_TYPE_BUY && (new_sl == 0.0 || trail > new_sl + InpTrailingStepPoints * _Point)) ||
-            (type == POSITION_TYPE_SELL && (new_sl == 0.0 || trail < new_sl - InpTrailingStepPoints * _Point))) { new_sl = trail; modify = true; }
-      }
-      if(modify)
-      {
-         new_sl = NormalizeDouble(new_sl, _Digits);
-         if(!g_trade.PositionModify(ticket, new_sl, current_tp) && InpPrintDiagnostics)
-            Print("PositionModify failed for ", ticket, ": ", g_trade.ResultRetcodeDescription());
+         GlobalVariableSet(RiskGlobalVariableName(identifier), MathAbs(open - actualSL));
       }
    }
 }
 
-void TryOpenTrade()
+//+------------------------------------------------------------------+
+//| R-based break-even and ATR trailing management                   |
+//+------------------------------------------------------------------+
+string RiskGlobalVariableName(const long positionIdentifier)
 {
-   if(!InpAutoTrading || !DailyLimitsAllowTrading()) { CloseManagedPositions("risk limit"); return; }
-   if(!IsWithinSession() || CurrentSpreadPoints() > InpMaxSpreadPoints) return;
-   if(InpOnePositionPerSymbol && PositionsForSymbol() > 0) return;
-   int direction = TrendDirection();
-   if(direction > 0 && !InpAllowBuy) return;
-   if(direction < 0 && !InpAllowSell) return;
-   if(direction == 0) return;
+   return StringFormat("BSS_R_%I64u_%I64d", InpMagicNumber, positionIdentifier);
+}
+
+double InitialRiskForPosition(const long positionIdentifier,
+                              const double openPrice, const double currentSL,
+                              const datetime openTime)
+{
+   string key = RiskGlobalVariableName(positionIdentifier);
+   if(GlobalVariableCheck(key))
+   {
+      double stored = GlobalVariableGet(key);
+      if(stored > 0.0)
+         return stored;
+   }
+
+   // Recover the original stop from the entry order after a terminal restart.
+   datetime from = (openTime > 60) ? openTime - 60 : 0;
+   if(HistorySelect(from, TimeCurrent()))
+   {
+      for(int i = 0; i < HistoryDealsTotal(); i++)
+      {
+         ulong deal = HistoryDealGetTicket(i);
+         if(deal == 0 || HistoryDealGetString(deal, DEAL_SYMBOL) != InpSymbol ||
+            (long)HistoryDealGetInteger(deal, DEAL_POSITION_ID) != positionIdentifier)
+            continue;
+         long entry = HistoryDealGetInteger(deal, DEAL_ENTRY);
+         if(entry != DEAL_ENTRY_IN && entry != DEAL_ENTRY_INOUT)
+            continue;
+         ulong order = (ulong)HistoryDealGetInteger(deal, DEAL_ORDER);
+         double originalSL = HistoryOrderGetDouble(order, ORDER_SL);
+         if(originalSL > 0.0)
+         {
+            double risk = MathAbs(openPrice - originalSL);
+            if(risk > 0.0)
+            {
+               GlobalVariableSet(key, risk);
+               return risk;
+            }
+         }
+      }
+   }
+
+   // Conservative fallback if historical order data is unavailable.
+   if(currentSL > 0.0 && MathAbs(openPrice - currentSL) > 0.0)
+   {
+      double risk = MathAbs(openPrice - currentSL);
+      GlobalVariableSet(key, risk);
+      return risk;
+   }
+   return 0.0;
+}
+
+void ManageOpenPositions()
+{
+   MqlTick tick;
+   if(!SymbolInfoTick(InpSymbol, tick))
+      return;
+
+   double point = SymbolInfoDouble(InpSymbol, SYMBOL_POINT);
    double atr = 0.0;
-   if(!EntrySignal(direction, atr)) return;
-   double sl, tp;
-   if(!BuildStops(direction, atr, sl, tp)) return;
-   double tick_size  = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
-   double stop_points = (tick_size > 0.0) ? MathAbs((direction > 0 ? SymbolInfoDouble(_Symbol, SYMBOL_ASK) - sl : sl - SymbolInfoDouble(_Symbol, SYMBOL_BID)) / _Point) : InpStopLossPoints;
-   double lots = CalculateLotSize(stop_points);
-   if(lots <= 0.0) return;
-   g_trade.SetExpertMagicNumber(InpMagicNumber);
-   g_trade.SetDeviationInPoints(10);
-   bool sent = (direction > 0) ? g_trade.Buy(lots, _Symbol, 0.0, sl, tp, InpEAName) : g_trade.Sell(lots, _Symbol, 0.0, sl, tp, InpEAName);
-   if(sent) g_last_action = (direction > 0 ? "Buy opened" : "Sell opened");
-   else if(InpPrintDiagnostics) Print("Order failed: ", g_trade.ResultRetcodeDescription(), " / retcode=", g_trade.ResultRetcode());
+   bool hasAtr = ReadBufferValue(g_atrHandle, 1, atr);
+   int stopsLevel = (int)SymbolInfoInteger(InpSymbol, SYMBOL_TRADE_STOPS_LEVEL);
+   int freezeLevel = (int)SymbolInfoInteger(InpSymbol, SYMBOL_TRADE_FREEZE_LEVEL);
+   double minimumDistance = (MathMax(MathMax(stopsLevel, freezeLevel), 0) + 1.0) * point;
+
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0 || PositionGetString(POSITION_SYMBOL) != InpSymbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber)
+         continue;
+
+      long type = PositionGetInteger(POSITION_TYPE);
+      double openPrice = PositionGetDouble(POSITION_PRICE_OPEN);
+      double currentSL = PositionGetDouble(POSITION_SL);
+      double currentTP = PositionGetDouble(POSITION_TP);
+      long identifier = PositionGetInteger(POSITION_IDENTIFIER);
+      datetime openTime = (datetime)PositionGetInteger(POSITION_TIME);
+      double risk = InitialRiskForPosition(identifier, openPrice, currentSL, openTime);
+      if(risk <= 0.0 || point <= 0.0)
+         continue;
+
+      double profitDistance = (type == POSITION_TYPE_BUY)
+                            ? tick.bid - openPrice
+                            : openPrice - tick.ask;
+      double candidateSL = currentSL;
+      bool shouldModify = false;
+
+      if(profitDistance >= risk * InpBreakEvenAtR)
+      {
+         double breakEven = (type == POSITION_TYPE_BUY)
+                          ? openPrice + InpBreakEvenOffsetPoints * point
+                          : openPrice - InpBreakEvenOffsetPoints * point;
+         if((type == POSITION_TYPE_BUY && (candidateSL == 0.0 || breakEven > candidateSL)) ||
+            (type == POSITION_TYPE_SELL && (candidateSL == 0.0 || breakEven < candidateSL)))
+         {
+            candidateSL = breakEven;
+            shouldModify = true;
+         }
+      }
+
+      if(profitDistance >= risk * InpTrailingStartAtR && hasAtr && atr > 0.0)
+      {
+         double trailingDistance = MathMax(atr * InpTrailingATRMultiplier, minimumDistance);
+         double trailing = (type == POSITION_TYPE_BUY)
+                         ? tick.bid - trailingDistance
+                         : tick.ask + trailingDistance;
+         if((type == POSITION_TYPE_BUY && (candidateSL == 0.0 || trailing > candidateSL)) ||
+            (type == POSITION_TYPE_SELL && (candidateSL == 0.0 || trailing < candidateSL)))
+         {
+            candidateSL = trailing;
+            shouldModify = true;
+         }
+      }
+
+      if(!shouldModify)
+         continue;
+
+      candidateSL = (type == POSITION_TYPE_BUY)
+                  ? NormalizePriceToTick(candidateSL, false)
+                  : NormalizePriceToTick(candidateSL, true);
+      bool distanceOkay = (type == POSITION_TYPE_BUY)
+                        ? (candidateSL < tick.bid - minimumDistance)
+                        : (candidateSL > tick.ask + minimumDistance);
+      bool tightensStop = (type == POSITION_TYPE_BUY)
+                        ? (currentSL == 0.0 || candidateSL > currentSL)
+                        : (currentSL == 0.0 || candidateSL < currentSL);
+      if(!distanceOkay || !tightensStop)
+         continue;
+
+      bool modifySent = g_trade.PositionModify(ticket, candidateSL, currentTP);
+      uint modifyRetcode = g_trade.ResultRetcode();
+      if(!modifySent || (modifyRetcode != TRADE_RETCODE_DONE &&
+                         modifyRetcode != TRADE_RETCODE_NO_CHANGES &&
+                         modifyRetcode != TRADE_RETCODE_PLACED))
+      {
+         LogMessage(StringFormat("PositionModify failed for %I64u: %s (retcode %u)",
+                                  ticket, g_trade.ResultRetcodeDescription(),
+                                  modifyRetcode));
+      }
+   }
 }
 
 //+------------------------------------------------------------------+
-//| Dashboard                                                        |
+//| On-chart status                                                  |
 //+------------------------------------------------------------------+
-string TrendText()
-{
-   int trend = TrendDirection();
-   if(trend > 0) return "Bullish";
-   if(trend < 0) return "Bearish";
-   return "Neutral";
-}
-
 void UpdateDashboard()
 {
-   if(!InpShowDashboard) { Comment(""); return; }
-   double daily = DailyClosedProfit();
-   double floating = FloatingProfit();
-   double balance = AccountInfoDouble(ACCOUNT_BALANCE);
-   double equity = AccountInfoDouble(ACCOUNT_EQUITY);
-   string status = InpAutoTrading ? "ENABLED" : "DISABLED";
-   if(!DailyLimitsAllowTrading()) status = "BLOCKED BY RISK LIMIT";
+   if(!InpShowDashboard)
+   {
+      Comment("");
+      return;
+   }
+   double todayPnl = TodayMyRealizedPnl() + MyFloatingPnl();
+   string status = DailyLossLimitReached() ? "LOSS LIMIT — entries blocked" : "Ready / waiting";
    string text = StringFormat(
-      "%s\nSymbol: %s | Timeframe: %s\nTrading: %s | Last action: %s\nBalance: %.2f | Equity: %.2f\nDaily P/L: %.2f | Floating P/L: %.2f\nSpread: %.1f points | Trend: %s\nTrades today: %d / %d | Positions: %d\nRisk: %s %.2f%% | Buy: %s | Sell: %s\nSession: %s | BE: %s | Trail: %s",
-      InpEAName, _Symbol, EnumToString(InpTimeframe), status, g_last_action, balance, equity, daily, floating,
-      CurrentSpreadPoints(), TrendText(), TradesToday(), InpMaxTradesPerDay, PositionsForSymbol(),
-      InpUseRiskBasedLots ? "Risk" : "Fixed lot", InpUseRiskBasedLots ? InpRiskPercent : InpFixedLot,
-      InpAllowBuy ? "ON" : "OFF", InpAllowSell ? "ON" : "OFF", IsWithinSession() ? "OPEN" : "CLOSED",
-      InpUseBreakEven ? "ON" : "OFF", InpUseTrailingStop ? "ON" : "OFF");
+      "Brian Smart Scalper EA\nSymbol: %s | Timeframe: %s\nStatus: %s\n"
+      "Daily EA P/L: %.2f | Daily loss cap: %.2f%%\nSpread: %.1f / %.1f points\n"
+      "EA positions: %d / %d | Risk per trade: %.2f%%\nLast action: %s",
+      InpSymbol, EnumToString(InpTimeframe), status, todayPnl,
+      InpDailyLossLimitPercent, CurrentSpreadPoints(), InpMaxSpreadPoints,
+      CountMyPositions(), InpMaxPositions, InpRiskPercent, g_lastAction);
    Comment(text);
 }
 
 //+------------------------------------------------------------------+
-//| Expert lifecycle                                                  |
+//| Expert lifecycle                                                 |
 //+------------------------------------------------------------------+
 int OnInit()
 {
-   if(InpFastEMAPeriod <= 0 || InpSlowEMAPeriod <= InpFastEMAPeriod || InpRSIPeriod <= 0 || InpATRPeriod <= 0)
+   if(StringLen(InpSymbol) == 0 || InpMaxPositions < 1 ||
+      InpFastEMAPeriod < 1 || InpSlowEMAPeriod <= InpFastEMAPeriod ||
+      InpRSIPeriod < 1 || InpATRPeriod < 1 ||
+      InpRiskPercent <= 0.0 || InpDailyLossLimitPercent <= 0.0 ||
+      InpStopLossATRMultiplier <= 0.0 || InpTakeProfitRiskReward <= 0.0 ||
+      InpBreakEvenAtR <= 0.0 || InpTrailingStartAtR <= 0.0 ||
+      InpTrailingATRMultiplier <= 0.0 || InpMaxSpreadPoints < 0.0 ||
+      InpSlippagePoints < 0 || InpFreeMarginReservePercent < 0.0 ||
+      InpFreeMarginReservePercent >= 100.0 ||
+      InpBuyRSIMin < 0.0 || InpBuyRSIMax > 100.0 ||
+      InpBuyRSIMin > InpBuyRSIMax || InpSellRSIMin < 0.0 ||
+      InpSellRSIMax > 100.0 || InpSellRSIMin > InpSellRSIMax)
+   {
+      Print("Brian Smart Scalper EA: invalid input parameters.");
       return INIT_PARAMETERS_INCORRECT;
-   if(InpRiskPercent < 0.0 || InpFixedLot <= 0.0 || InpMaxLot <= 0.0) return INIT_PARAMETERS_INCORRECT;
-   g_fast_ema_handle = iMA(_Symbol, InpTimeframe, InpFastEMAPeriod, 0, MODE_EMA, PRICE_CLOSE);
-   g_slow_ema_handle = iMA(_Symbol, InpTimeframe, InpSlowEMAPeriod, 0, MODE_EMA, PRICE_CLOSE);
-   g_rsi_handle = iRSI(_Symbol, InpTimeframe, InpRSIPeriod, PRICE_CLOSE);
-   g_atr_handle = iATR(_Symbol, InpTimeframe, InpATRPeriod);
-   if(g_fast_ema_handle == INVALID_HANDLE || g_slow_ema_handle == INVALID_HANDLE || g_rsi_handle == INVALID_HANDLE || g_atr_handle == INVALID_HANDLE)
+   }
+
+   if(!SymbolSelect(InpSymbol, true))
+   {
+      Print("Brian Smart Scalper EA: could not select symbol ", InpSymbol,
+            ". Check the broker's exact symbol suffix/name.");
       return INIT_FAILED;
+   }
+   if(SymbolInfoDouble(InpSymbol, SYMBOL_POINT) <= 0.0 ||
+      SymbolInfoDouble(InpSymbol, SYMBOL_TRADE_TICK_SIZE) <= 0.0)
+   {
+      Print("Brian Smart Scalper EA: invalid symbol price specification for ", InpSymbol);
+      return INIT_FAILED;
+   }
+
+   g_fastEmaHandle = iMA(InpSymbol, InpTimeframe, InpFastEMAPeriod, 0, MODE_EMA, PRICE_CLOSE);
+   g_slowEmaHandle = iMA(InpSymbol, InpTimeframe, InpSlowEMAPeriod, 0, MODE_EMA, PRICE_CLOSE);
+   g_rsiHandle = iRSI(InpSymbol, InpTimeframe, InpRSIPeriod, PRICE_CLOSE);
+   g_atrHandle = iATR(InpSymbol, InpTimeframe, InpATRPeriod);
+
+   if(g_fastEmaHandle == INVALID_HANDLE || g_slowEmaHandle == INVALID_HANDLE ||
+      g_rsiHandle == INVALID_HANDLE || g_atrHandle == INVALID_HANDLE)
+   {
+      if(g_fastEmaHandle != INVALID_HANDLE) IndicatorRelease(g_fastEmaHandle);
+      if(g_slowEmaHandle != INVALID_HANDLE) IndicatorRelease(g_slowEmaHandle);
+      if(g_rsiHandle != INVALID_HANDLE) IndicatorRelease(g_rsiHandle);
+      if(g_atrHandle != INVALID_HANDLE) IndicatorRelease(g_atrHandle);
+      Print("Brian Smart Scalper EA: indicator initialization failed.");
+      return INIT_FAILED;
+   }
+
    g_trade.SetExpertMagicNumber(InpMagicNumber);
-   g_last_action = "Ready";
+   g_trade.SetDeviationInPoints((ulong)InpSlippagePoints);
+   g_trade.SetTypeFillingBySymbol(InpSymbol);
+   g_lastBarTime = iTime(InpSymbol, InpTimeframe, 0);
+   g_lastAction = "Ready";
    UpdateDashboard();
    return INIT_SUCCEEDED;
 }
 
 void OnDeinit(const int reason)
 {
-   if(g_fast_ema_handle != INVALID_HANDLE) IndicatorRelease(g_fast_ema_handle);
-   if(g_slow_ema_handle != INVALID_HANDLE) IndicatorRelease(g_slow_ema_handle);
-   if(g_rsi_handle != INVALID_HANDLE) IndicatorRelease(g_rsi_handle);
-   if(g_atr_handle != INVALID_HANDLE) IndicatorRelease(g_atr_handle);
+   if(g_fastEmaHandle != INVALID_HANDLE) IndicatorRelease(g_fastEmaHandle);
+   if(g_slowEmaHandle != INVALID_HANDLE) IndicatorRelease(g_slowEmaHandle);
+   if(g_rsiHandle != INVALID_HANDLE) IndicatorRelease(g_rsiHandle);
+   if(g_atrHandle != INVALID_HANDLE) IndicatorRelease(g_atrHandle);
    Comment("");
 }
 
 void OnTick()
 {
-   ManagePositions();
+   ManageOpenPositions();
+   if(DailyLossLimitReached())
+   {
+      UpdateDashboard();
+      return;
+   }
+   if(IsNewBar())
+      OpenTrade();
    UpdateDashboard();
-   if(IsNewBar()) TryOpenTrade();
 }
 //+------------------------------------------------------------------+

@@ -1,8 +1,91 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="manifest" href="./manifest.json"><link rel="apple-touch-icon" href="./icons/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0b1118"><meta name="description" content="Brian Smart Scalper EA: an inspectable, rule-based MetaTrader 5 Expert Advisor baseline for research and demo testing."><title>Brian Smart Scalper EA — Home</title><link rel="stylesheet" href="site.css"><script src="app.js" defer></script></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Brian Smart Scalper EA for MT5: documented EMA/RSI signals, ATR stops, risk-based sizing, and demo-testing guidance.">
+  <meta name="theme-color" content="#0b1118">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./site.css">
+  <script src="./app.js" defer></script>
+  <title>Brian Smart Scalper EA — MT5 Expert Advisor</title>
+</head>
 <body>
-<header class="topbar"><div class="wrap nav"><a class="brand" href="index.html"><span class="mark">BS</span><span>Brian Smart Scalper <span style="color:var(--accent)">EA</span></span></a><nav class="navlinks" aria-label="Main navigation"><a aria-current="page" href="index.html">Home</a><a href="features.html">Features</a><a href="strategy.html">Strategy</a><a href="getting-started.html">Get started</a><a href="resources.html">Resources</a><a class="button" href="src/Brian_Smart_Scalper_EA.mq5">View source ↗</a><a href="install.html">Install app</a></nav></div></header>
-<main id="home"><section class="hero"><div class="wrap hero-grid"><div><p class="eyebrow">MetaTrader 5 · MQL5 · Open source</p><h1>A rules-first approach to <span>automated trading.</span></h1><p class="lead">A configurable Expert Advisor built around EMA trend direction, RSI confirmation, ATR-based controls, and disciplined trade management.</p><div class="actions"><a class="button" href="src/Brian_Smart_Scalper_EA.mq5">Explore the source →</a><a class="button secondary" href="getting-started.html">Installation guide</a></div><p class="microcopy">Inspectable MQL5 baseline · Strategy Tester compatible · No martingale or grid logic</p></div><div class="terminal" aria-label="Illustrative strategy overview, not live market data"><div class="terminal-head"><span><span class="dots"><i></i><i></i><i></i></span> &nbsp; EA / SIGNAL OVERVIEW</span><span>ILLUSTRATIVE</span></div><div class="terminal-body"><div class="chart-label"><span>Signal framework</span><span>Not live market data</span></div><div class="chart" aria-hidden="true"><svg viewBox="0 0 480 176" preserveAspectRatio="none"><defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#6ee7b7" stop-opacity=".2"/><stop offset="1" stop-color="#6ee7b7" stop-opacity="0"/></linearGradient></defs><path d="M0,133 C24,126 32,140 51,119 S80,124 94,104 S120,110 137,92 S167,108 184,87 S211,98 231,76 S254,91 278,69 S303,84 323,55 S354,71 373,47 S409,59 427,34 S456,47 480,19 L480,176 L0,176Z" fill="url(#fill)"/><path d="M0,133 C24,126 32,140 51,119 S80,124 94,104 S120,110 137,92 S167,108 184,87 S211,98 231,76 S254,91 278,69 S303,84 323,55 S354,71 373,47 S409,59 427,34 S456,47 480,19" fill="none" stroke="#6ee7b7" stroke-width="2"/><path d="M0,151 C38,147 53,133 83,131 S121,118 151,116 S191,105 220,103 S255,91 286,89 S327,75 354,73 S396,60 428,54 S461,41 480,39" fill="none" stroke="#7dd3fc" stroke-width="1.5" stroke-dasharray="5 5"/></svg></div><div class="stats"><div class="stat"><small>Trend filter</small><b class="good">EMA · enabled</b></div><div class="stat"><small>Volatility</small><b>ATR · managed</b></div><div class="stat"><small>Protection</small><b>Risk limits</b></div></div></div></div></div></section>
-<section class="section"><div class="wrap"><div class="section-head"><p class="eyebrow">Explore the project</p><h2>Everything has its own page.</h2><p>Browse the EA’s capabilities, understand its rule-based approach, and follow the setup guide before testing.</p></div><div class="feature-grid"><a class="card page-card" href="features.html"><div class="icon">01</div><h3>Features</h3><p>Filters, risk controls, position management, and MT5 integration.</p><span class="card-link">Explore features →</span></a><a class="card page-card" href="strategy.html"><div class="icon">02</div><h3>Strategy</h3><p>How the EA evaluates completed candles and applies its entry rules.</p><span class="card-link">Read the approach →</span></a><a class="card page-card" href="getting-started.html"><div class="icon">03</div><h3>Get started</h3><p>Install, compile, configure, and begin controlled testing.</p><span class="card-link">View setup steps →</span></a></div></div></section>
-<section class="section"><div class="wrap risk"><strong>Important risk notice.</strong> This is an educational and research baseline, not financial advice. Trading leveraged products involves substantial risk of loss; no results are guaranteed. Read the full <a href="resources.html">risk notice and project resources</a> before use.</div></section></main>
-<footer><div class="wrap footer-inner"><span>Brian Smart Scalper EA · Open-source MQL5 project</span><span><a href="resources.html">Resources &amp; risk notice</a></span></div></footer></body></html>
+<header class="topbar">
+  <div class="wrap nav">
+    <a class="brand" href="./index.html"><span class="mark">BS</span><span>Brian Smart Scalper <span style="color:var(--accent)">EA</span></span></a>
+    <nav class="navlinks" aria-label="Main navigation">
+      <a aria-current="page" href="./index.html">Home</a>
+      <a href="./features.html">Features</a>
+      <a href="./strategy.html">Strategy</a>
+      <a href="./getting-started.html">Get started</a>
+      <a href="./resources.html">Resources</a>
+      <a class="button" href="./src/Brian_Smart_Scalper_EA.mq5">View MQL5 source</a>
+      <a href="./install.html">Install app</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">MetaTrader 5 · MQL5 · Configurable</p>
+        <h1>Clear rules. <span>Defined risk controls.</span></h1>
+        <p class="lead">A rule-based Expert Advisor using fast/slow EMA direction, RSI range confirmation, closed-candle checks, ATR stops, and risk-based position sizing.</p>
+        <div class="actions">
+          <a class="button" href="./src/Brian_Smart_Scalper_EA.mq5">Open the complete EA source</a>
+          <a class="button secondary" href="./getting-started.html">Install &amp; test in MT5</a>
+        </div>
+        <p class="microcopy">Default profile: EURUSDc · M5 · 0.50% equity risk · max 4 EA positions · 3% daily loss limit</p>
+      </div>
+      <div class="terminal" aria-label="Illustrative, non-live strategy overview">
+        <div class="terminal-head"><span><span class="dots"><i></i><i></i><i></i></span> &nbsp; EA / RULE OVERVIEW</span><span>NOT LIVE DATA</span></div>
+        <div class="terminal-body">
+          <div class="chart-label"><span>Closed-candle signal framework</span><span>Illustrative only</span></div>
+          <div class="chart" aria-hidden="true"><svg viewBox="0 0 480 176" preserveAspectRatio="none"><defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#6ee7b7" stop-opacity=".2"/><stop offset="1" stop-color="#6ee7b7" stop-opacity="0"/></linearGradient></defs><path d="M0,133 C24,126 32,140 51,119 S80,124 94,104 S120,110 137,92 S167,108 184,87 S211,98 231,76 S254,91 278,69 S303,84 323,55 S354,71 373,47 S409,59 427,34 S456,47 480,19 L480,176 L0,176Z" fill="url(#fill)"/><path d="M0,133 C24,126 32,140 51,119 S80,124 94,104 S120,110 137,92 S167,108 184,87 S211,98 231,76 S254,91 278,69 S303,84 323,55 S354,71 373,47 S409,59 427,34 S456,47 480,19" fill="none" stroke="#6ee7b7" stroke-width="2"/><path d="M0,151 C38,147 53,133 83,131 S121,118 151,116 S191,105 220,103 S255,91 286,89 S327,75 354,73 S396,60 428,54 S461,41 480,39" fill="none" stroke="#7dd3fc" stroke-width="1.5" stroke-dasharray="5 5"/></svg></div>
+          <div class="stats">
+            <div class="stat"><small>Trend</small><b class="good">EMA 20 / 50</b></div>
+            <div class="stat"><small>Confirmation</small><b>RSI ranges</b></div>
+            <div class="stat"><small>Exits</small><b>ATR · 2R target</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head"><p class="eyebrow">Default configuration</p><h2>Know the starting rules.</h2><p>These are configurable EA input defaults—not a promise of results. Confirm the broker's symbol, spread, contract, and stop restrictions before testing.</p></div>
+      <div class="feature-grid">
+        <article class="card"><div class="icon">01</div><h3>Signal</h3><p>EURUSDc, M5 · EMA 20/50 · RSI 14 · buy 52–68 · sell 32–48 · ATR 14.</p></article>
+        <article class="card"><div class="icon">02</div><h3>Risk</h3><p>0.50% equity risk per trade · 4 EA positions maximum · stop trading at 3.0% daily loss.</p></article>
+        <article class="card"><div class="icon">03</div><h3>Trade management</h3><p>Stop 1.5× ATR · target 2.0R · break-even at 1.0R · ATR trailing after 1.5R.</p></article>
+        <article class="card"><div class="icon">04</div><h3>Execution guards</h3><p>Maximum spread 25 points · slippage 15 points · retain 30% of equity as free-margin reserve.</p></article>
+      </div>
+      <div class="callout"><strong>Source-fidelity note:</strong> The repository already contained a different EA, while the provided attachment described target behavior but did not include a separately verifiable original <code>.mq5</code>. This source implements the supplied written rules; exact source-to-source fidelity cannot be confirmed without the original file.</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head"><p class="eyebrow">Project guide</p><h2>Read, inspect, then test.</h2><p>The site is static and its core pages work without JavaScript. Offline installation is optional progressive enhancement.</p></div>
+      <div class="feature-grid">
+        <a class="card page-card" href="./features.html"><div class="icon">01</div><h3>Features</h3><p>Signal conditions, risk sizing, protection, and execution checks.</p><span class="card-link">Explore features →</span></a>
+        <a class="card page-card" href="./strategy.html"><div class="icon">02</div><h3>Strategy</h3><p>Exact buy/sell rules and the management lifecycle.</p><span class="card-link">Read strategy →</span></a>
+        <a class="card page-card" href="./getting-started.html"><div class="icon">03</div><h3>Install &amp; test</h3><p>Compile in MetaEditor, run Strategy Tester, and demo-forward-test.</p><span class="card-link">Follow setup steps →</span></a>
+      </div>
+      <div class="docs" style="margin-top:20px">
+        <a class="textlink" href="./docs/parameters.md">Parameter reference</a>
+        <a class="textlink" href="./tests/checklist.md">QA checklist</a>
+        <a class="textlink" href="./README.md">Project README</a>
+        <a class="textlink" href="https://github.com/isaacnyongesa459-jpg/Brian-Smart-Scalper-EA">GitHub repository ↗</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section"><div class="wrap risk"><strong>Important risk notice.</strong> This educational software is not financial advice and cannot guarantee profitability or execution quality. Automated trading can lose money rapidly, including due to market gaps, spreads, commissions, slippage, or broker restrictions. Compile and validate the source, backtest realistically, and use a demo account before considering any live use. Never risk money you cannot afford to lose.</div></section>
+</main>
+<footer><div class="wrap footer-inner"><span>Brian Smart Scalper EA · MQL5 research project</span><a href="./resources.html">Resources &amp; risk notice</a></div></footer>
+</body>
+</html>

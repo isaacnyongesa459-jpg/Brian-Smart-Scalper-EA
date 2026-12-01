@@ -2,7 +2,7 @@
   "id": "./index.html",
   "name": "Brian Smart Scalper EA",
   "short_name": "Brian Scalper",
-  "description": "An inspectable MetaTrader 5 Expert Advisor baseline for research and demo testing.",
+  "description": "MQL5 Expert Advisor project: documented signals, risk controls, and demo-testing guidance.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

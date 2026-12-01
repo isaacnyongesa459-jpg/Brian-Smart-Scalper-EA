@@ -1,112 +1,85 @@
 # Brian Smart Scalper EA
 
-Brian Smart Scalper EA is a configurable, rule-based Expert Advisor for MetaTrader 5 (MT5), written from scratch in MQL5. It combines EMA trend direction, RSI confirmation, ATR volatility controls, candlestick/momentum confirmation, and conservative trade management.
+Brian Smart Scalper EA is a configurable MetaTrader 5 Expert Advisor written in native MQL5. This repository version implements the written target requirements for EMA/RSI entries, ATR stops, equity-based position sizing, daily loss protection, break-even, trailing stops, and execution safeguards.
 
-This project is designed for compilation, demo testing, strategy-tester experimentation, and future development. It does not promise profits and it does not use martingale, grid trading, unlimited averaging, or loss-recovery multiplication.
+> **Source scope:** The repository initially contained a different EA, and the supplied requirements attachment did not include a separately verifiable original `.mq5` source. This version is implemented from the written rules; exact source-to-source fidelity cannot be confirmed without the original file. The 2-point break-even offset is an explicit implementation assumption because the brief did not provide a numeric offset.
 
-## Features
+This software is for educational research and testing. It does not promise profits. Backtest and demo-test before any live use.
 
-- Configurable fast and slow EMA trend filter.
-- RSI-based directional confirmation.
-- ATR-based volatility filter, stops, targets, and risk sizing.
-- Closed-candle and momentum confirmation.
-- Fixed-lot or percentage-risk position sizing.
-- Daily profit, daily loss, maximum trade, and drawdown protections.
-- Break-even and step-based trailing stop management.
-- Spread, weekday, Friday cutoff, and trading-session filters.
-- Duplicate-trade protection by symbol and magic number.
-- Buy, sell, and automatic-trading controls.
-- On-chart dashboard showing account, market, risk, trend, and position state.
-- MT5 Strategy Tester-compatible lifecycle and indicator handles.
-- Broker stop-level and volume-step normalization.
-- Diagnostic error messages from CTrade retcodes.
+## Default profile
+
+| Setting | Default |
+|---|---:|
+| Symbol / timeframe | `EURUSDc` / M5 |
+| Magic number | `23112026` |
+| Risk per trade | 0.50% of equity |
+| Maximum EA positions | 4 |
+| Daily loss limit | 3.0% |
+| EMA fast / slow | 20 / 50 |
+| RSI period; buy / sell ranges | 14; 52–68 / 32–48 |
+| ATR period | 14 |
+| Stop / target | 1.5 × ATR / 2.0R |
+| Break-even / trailing activation | 1.0R / 1.5R |
+| ATR trailing distance | 1.0 × ATR |
+| Maximum spread / slippage | 25 / 15 points |
+| Free-margin reserve | 30% of equity |
+| Buy / sell enabled | true / true |
+
+All inputs are configurable. The exact broker symbol may use a different suffix than `EURUSDc`.
+
+## Strategy behavior
+
+Signals are checked once per new bar using the last fully closed candle. A buy requires fast EMA above slow EMA, candle close above fast EMA, RSI within the configured buy range, and BUY enabled. A sell uses the mirrored EMA/close conditions, the configured sell RSI range, and SELL enabled. No additional momentum/candle filter is added.
+
+The initial stop is derived from ATR, with broker minimum stop-distance handling. Take-profit is based on the actual entry-to-stop risk. Risk sizing estimates cash loss with `OrderCalcProfit`, uses equity, respects broker volume minimum/maximum/step, and skips a trade rather than forcing minimum volume if doing so would breach the risk budget. The EA checks margin reserve and symbol/account/terminal trading permissions.
+
+Today's matching EA realized P/L, including recorded deal profit, swap, commission, and fee, is combined with floating profit/loss. When the daily loss cap is reached, the EA stops opening trades and closes only positions matching the configured symbol and magic number. On netting accounts, it requires the configured symbol to be flat before entry. Reserve that symbol exclusively while the EA has a position: MT5 merges same-symbol exposure, so another trader or EA can make owner-level isolation impossible.
 
 ## Repository layout
 
 ```text
-Brian-Smart-Scalper-EA/
-├── README.md
-├── LICENSE
-├── .gitignore
+.
+├── index.html
+├── features.html
+├── strategy.html
+├── getting-started.html
+├── resources.html
 ├── docs/
-│   ├── strategy.md
-│   └── parameters.md
-├── src/
-│   └── Brian_Smart_Scalper_EA.mq5
-├── tests/
-│   ├── README.md
-│   └── checklist.md
-└── screenshots/
-    └── .gitkeep
+│   ├── parameters.md
+│   └── strategy.md
+├── src/Brian_Smart_Scalper_EA.mq5
+└── tests/
+    ├── README.md
+    └── checklist.md
 ```
 
-## Trading strategy overview
-
-On the selected timeframe, the EA evaluates the last completed candle. A buy setup requires the fast EMA to be above the slow EMA and rising, RSI to be at or above the configurable buy level, and the completed candle to be bullish, closing above the prior candle while meeting the minimum body-to-ATR ratio. A sell setup is the mirrored condition.
-
-The EA evaluates only on a new bar, which reduces repeated signals on the same candle. It applies spread and session filters before sending an order. Stop-loss and take-profit distances can be fixed in points or derived from ATR multipliers.
-
-This is a deliberately simple, inspectable baseline rather than a claim of predictive superiority. Users should optimize cautiously and avoid curve-fitting.
-
-## Risk management
-
-The default risk mode calculates volume from account balance, `RiskPercent`, and the estimated monetary loss at the stop. The lot is normalized to broker volume limits and capped by `MaxLot`. Fixed-lot mode is available for controlled experiments.
-
-Trading is blocked when any configured daily P/L limit, daily trade limit, or balance-to-equity drawdown threshold is reached. Existing positions can optionally be closed when a daily limit is reached. Break-even and trailing management operate only on positions matching the configured symbol and magic number.
-
-The drawdown guard in this baseline compares current equity with current balance. For production use, consider extending it with a persisted high-water mark and portfolio-level controls.
+The site is a static HTML/CSS project. It can be deployed as a GitHub Pages root or project site using relative links; offline/PWA features are progressive enhancement and require an HTTPS (or localhost) origin.
 
 ## Installation
 
-1. Install MetaTrader 5 and open MetaEditor.
-2. Copy `src/Brian_Smart_Scalper_EA.mq5` to the terminal's `MQL5/Experts/` directory, or open it from this repository and save it there.
-3. Compile with **F7** in MetaEditor.
-4. Resolve any broker-specific warnings or constraints shown by the terminal journal.
-5. Attach the EA to a chart and enable Algo Trading.
-6. Start with a demo account and conservative risk settings.
+1. Install MetaTrader 5 and open MetaEditor 5.
+2. Copy `src/Brian_Smart_Scalper_EA.mq5` to the terminal's `MQL5/Experts/` directory, or open it in MetaEditor and save it there.
+3. Compile with **F7** and review the compiler output. This repository's source has not been compiled in MetaEditor in this environment.
+4. Confirm the exact broker symbol exists (the default is `EURUSDc`) and inspect its digits, tick size, volume steps, stops, margin, spread, swaps, and commission.
+5. Attach the compiled EA to a chart, review the inputs, and start with a demo account.
 
-The EA uses only standard MQL5 library functionality (`Trade/Trade.mqh`) and does not require third-party dependencies.
+The EA uses the standard MQL5 `Trade/Trade.mqh` library and no third-party dependency.
 
-## Configuration guide
+## Strategy Tester checklist
 
-The inputs are grouped into General, Trend and Entry Model, Stops and Position Sizing, Account Protections, Trade Management, Filters, and Dashboard.
+1. Open **View → Strategy Tester**, select `Brian_Smart_Scalper_EA`, and choose the intended symbol and timeframe.
+2. Use **Every tick based on real ticks** where available, realistic spread, commission, swaps, and execution assumptions.
+3. Test long and short cases, account/symbol permissions, spread rejection, risk sizing under small equity, stop/freeze-level behavior, daily loss closing, and restart recovery.
+4. Review drawdown, sample size, profit factor, average trade, rejected orders, and out-of-sample behavior—not only net profit.
+5. Validate the chosen settings on demo for several weeks before considering any live trading.
 
-Important controls include:
+See [tests/checklist.md](tests/checklist.md) for the fuller QA checklist and [docs/parameters.md](docs/parameters.md) for every input and assumption.
 
-- `InpTimeframe`: signal timeframe; the chart timeframe does not need to match.
-- `InpRiskPercent`: percentage of balance risked per trade when risk-based sizing is enabled.
-- `InpFixedLot`: fixed volume when risk-based sizing is disabled.
-- `InpUseATRStops`, `InpATRStopMultiplier`, and `InpATRTargetMultiplier`: volatility-adaptive exits.
-- `InpMaxSpreadPoints`: maximum spread accepted before a new trade.
-- `InpMaxTradesPerDay`: maximum entry deals for this symbol and magic number.
-- `InpDailyProfitLimit`, `InpDailyLossLimit`, and `InpMaxDrawdownPercent`: account protections.
-- `InpUseBreakEven` and `InpUseTrailingStop`: position management switches.
+## Limitations and risk notice
 
-Check the broker's symbol contract specifications, point size, minimum lot, lot step, stop level, trading hours, and commission before selecting values.
-
-## Backtesting guide
-
-1. Open **View → Strategy Tester** in MT5.
-2. Select `Brian_Smart_Scalper_EA` and a liquid symbol.
-3. Use **Every tick based on real ticks** where available.
-4. Test a sufficiently long period that includes different volatility regimes.
-5. Include realistic spread, commission, swaps, and execution assumptions.
-6. Start with fixed settings and a small number of deliberate parameter changes.
-7. Review drawdown, trade count, average trade, profit factor, recovery factor, and out-of-sample behavior.
-8. Validate promising settings on a separate period and then on demo forward testing.
-
-Do not optimize only for net profit. A parameter set with too few trades or unstable out-of-sample behavior is not reliable evidence.
-
-## Demo testing recommendations
-
-Run the EA on a demo account for several weeks across the intended symbols and sessions. Keep a journal of spread, slippage, rejected orders, stop modifications, and differences between tester and live execution. Begin with risk below the intended production level, and disable auto trading if the dashboard shows unexpected behavior.
-
-## Limitations and risk disclaimer
-
-Forex and leveraged derivatives trading involve substantial risk of loss. This software is provided for educational and research purposes and is not financial advice. No profitability, accuracy, or execution result is guaranteed. Backtests can be affected by data quality, spread modeling, commissions, slippage, latency, liquidity, broker rules, and overfitting.
-
-The EA is not a high-frequency system and cannot control broker execution or market gaps. Users are responsible for validating code, settings, account suitability, and local regulatory obligations before any live use. Never risk money you cannot afford to lose.
+Forex and leveraged derivatives trading involve substantial risk of loss. The software is supplied for educational and research use only and is not financial advice. No profitability, accuracy, or execution result is guaranteed. Backtests are sensitive to data quality, spread modeling, commission, swaps, slippage, latency, liquidity, broker rules, and overfitting. The EA cannot control market gaps or broker execution. Users are responsible for validating code, inputs, account suitability, and local regulatory obligations. Never risk money you cannot afford to lose.
 
 ## License
 
 Released under the MIT License. See [LICENSE](LICENSE).
+Today's matching EA realized P/L, including recorded deal profit, swap, commission, and fee, is combined with floating profit/loss. When the daily loss cap is reached, the EA stops opening trades and closes only positions matching the configured symbol and magic number. On netting accounts, it requires the configured symbol to be flat before entry. Reserve that symbol exclusively while the EA has a position: MT5 merges same-symbol exposure, so another trader or EA can make owner-level isolation impossible.
